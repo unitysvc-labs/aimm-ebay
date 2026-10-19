@@ -72,7 +72,11 @@ The plugin tells aimm's engine how eBay's data may be used, and the engine enfor
 | `search_city` | Postal codes to search around and to estimate shipping to; without one, the whole country. |
 | `radius` | With `delivery_method = "local_pick_up"`, how far to search for local pickup. |
 | `buying_options` | `fixed_price`, `auction`, `best_offer`. |
-| `min_price`, `max_price`, `condition`, `date_listed`, `delivery_method`, `sort_by` | As for every aimm marketplace. |
+| `min_price`, `max_price` | As for every aimm marketplace. |
+| `condition` | `new`, `used_like_new`, `used_good` or `used_fair`, one or more. |
+| `date_listed` | Listed in the last `1`, `7` or `30` days (or `"Last 7 days"`, ...); two values: the first search, then later ones. |
+| `delivery_method` | `local_pick_up`, `shipping` or `all`; two values as for `date_listed`. |
+| `sort_by` | `new`, `price_ascend`, `price_descend`, `distance_ascend` or `suggested`. |
 
 ## Using eBay's data
 

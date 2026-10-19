@@ -22,7 +22,6 @@ from html.parser import HTMLParser
 from typing import Any, ClassVar
 
 import requests  # type: ignore
-from ai_marketplace_monitor.marketplaces.base import Condition, DeliveryMethod, SortBy
 
 from .engine import (
     AUCTION,
@@ -36,6 +35,7 @@ from .engine import (
     EbaySearch,
     EbaySeller,
 )
+from .options import Condition, DeliveryMethod, SortBy
 
 TIMEOUT = 30  # seconds
 SCOPE = "https://api.ebay.com/oauth/api_scope"

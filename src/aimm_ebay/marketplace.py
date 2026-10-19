@@ -27,17 +27,15 @@ from ai_marketplace_monitor.evaluations import AVAILABLE, SOLD, EvaluationRecord
 from ai_marketplace_monitor.listing import Listing
 from ai_marketplace_monitor.marketplaces.base import (
     DataPolicy,
-    DeliveryMethod,
     ItemConfig,
     Marketplace,
     MarketplaceConfig,
     Quota,
     SearchPage,
-    SortBy,
     resolve_option,
 )
 from ai_marketplace_monitor.seller import Seller
-from ai_marketplace_monitor.utils import KeyboardMonitor, hilight
+from ai_marketplace_monitor.utils import hilight
 
 from .browse import DOMAIN, BrowseEngine, currency, item_url
 from .config import EbayItemConfig, EbayMarketplaceConfig
@@ -50,6 +48,7 @@ from .engine import (
     EbaySearch,
     EbaySeller,
 )
+from .options import DeliveryMethod, SortBy
 
 # the calls a day eBay allows an application by default (Browse API)
 DAILY_CALLS = 5000
@@ -149,10 +148,9 @@ class EbayMarketplace(Marketplace):
     def __init__(
         self: "EbayMarketplace",
         name: str,
-        keyboard_monitor: KeyboardMonitor | None = None,
         logger: Logger | None = None,
     ) -> None:
-        super().__init__(name, keyboard_monitor, logger)
+        super().__init__(name, logger)
         self.engine: EbayEngine | None = None
 
     @classmethod
@@ -414,8 +412,6 @@ class EbayMarketplace(Marketplace):
         """
         read = 0
         for record in records:
-            if self.keyboard_monitor is not None and self.keyboard_monitor.is_paused():
-                break
             item_id = self.listing_id(record.url) or record.id
             try:
                 item = self._engine().item(item_id)
