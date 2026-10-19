@@ -4,20 +4,30 @@ from __future__ import annotations
 
 import textwrap
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 import pytest
 from ai_marketplace_monitor.config import Config
 from ai_marketplace_monitor.evaluations import EvaluationRecord
 from ai_marketplace_monitor.marketplaces import marketplace_class
+from ai_marketplace_monitor.marketplaces.base import Quota
+from ai_marketplace_monitor.store import MemoryStore
+from ai_marketplace_monitor.testing import FakeClock, install_demo_providers
 
 from aimm_ebay import EbayEngine, EbayItem, EbayMarketplace, EbaySearch, EbaySeller
-from aimm_ebay import marketplace as ebay_module
+from aimm_ebay.config import EbayMarketplaceConfig
+from aimm_ebay.marketplace import MAX_AGE, EbaySearchPage
+
+# a user who receives the demo channel: every config needs a user
+USER = '[notification.phone]\ntype = "demo"\ndemo_token = "t"\n[user.me]\ndemo_chat = "x"\n'
 
 
 @pytest.fixture(autouse=True)
-def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("EBAY_APP_ID", raising=False)
+    monkeypatch.delenv("EBAY_CERT_ID", raising=False)
+    install_demo_providers(monkeypatch)
 
 
 def _config(tmp_path: Path, market: str = "", item: str = "") -> Config:
@@ -27,7 +37,7 @@ def _config(tmp_path: Path, market: str = "", item: str = "") -> Config:
             '[marketplace.ebay]\napp_id = "a"\ncert_id = "b"\nsearch_city = "77002"\n'
             + market
             + (item or '[item.ipad]\nsearch_phrases = "ipad air"\n')
-            + '[user.me]\npushbullet_token = "x"\n'
+            + USER
         ),
         encoding="utf-8",
     )
@@ -65,22 +75,21 @@ ITEM = EbayItem(
 
 def _marketplace(tmp_path: Path, market: str = "", item: str = "") -> tuple:
     config = _config(tmp_path, market, item)
-    marketplace = EbayMarketplace("ebay", None)
-    marketplace.configure(config.marketplace["ebay"])
+    marketplace = EbayMarketplace("ebay")
+    marketplace.configure(cast(EbayMarketplaceConfig, config.marketplace["ebay"]))
+    # the engine gives each instance the shared area of its store
+    store = MemoryStore()
+    store.clock = FakeClock()
+    marketplace.store = store.shared
     return marketplace, config.item_targets["ipad"]["ebay"]
 
 
-def test_an_ebay_section_needs_keys_and_no_browser(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_ebay_section_needs_keys(tmp_path: Path) -> None:
     config = _config(tmp_path)
     assert marketplace_class(config.marketplace["ebay"]) is EbayMarketplace
-    assert not EbayMarketplace.needs_browser
-    monkeypatch.delenv("EBAY_APP_ID", raising=False)
     path = tmp_path / "nokeys.toml"
     path.write_text(
-        '[marketplace.ebay]\nsearch_city = "77002"\n[item.x]\nsearch_phrases = "x"\n'
-        '[user.me]\npushbullet_token = "x"\n',
+        '[marketplace.ebay]\nsearch_city = "77002"\n[item.x]\nsearch_phrases = "x"\n' + USER,
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="EBAY_APP_ID and EBAY_CERT_ID"):
@@ -94,11 +103,10 @@ def test_keys_can_come_from_the_environment(
     monkeypatch.setenv("EBAY_CERT_ID", "env-cert")
     path = tmp_path / "env.toml"
     path.write_text(
-        '[marketplace.ebay]\nsearch_city = "77002"\n[item.x]\nsearch_phrases = "x"\n'
-        '[user.me]\npushbullet_token = "x"\n',
+        '[marketplace.ebay]\nsearch_city = "77002"\n[item.x]\nsearch_phrases = "x"\n' + USER,
         encoding="utf-8",
     )
-    assert Config([path]).marketplace["ebay"].app_id == "env-app"
+    assert cast(EbayMarketplaceConfig, Config([path]).marketplace["ebay"]).app_id == "env-app"
 
 
 @pytest.mark.parametrize(
@@ -113,7 +121,7 @@ def test_bad_options_are_reported(tmp_path: Path, option: str, match: str) -> No
     path = tmp_path / "bad.toml"
     path.write_text(
         f'[marketplace.ebay]\napp_id = "a"\ncert_id = "b"\n{option}\n'
-        '[item.x]\nsearch_phrases = "x"\n[user.me]\npushbullet_token = "x"\n',
+        '[item.x]\nsearch_phrases = "x"\n' + USER,
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match=match):
@@ -188,12 +196,8 @@ def test_seller_urls() -> None:
     )
 
 
-def test_check_status_marks_gone_listings_sold(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_check_status_sets_what_it_finds_on_the_records(tmp_path: Path) -> None:
     marketplace, _ = _marketplace(tmp_path)
-    updates: list[Any] = []
-    monkeypatch.setattr(ebay_module, "update_evaluation", lambda *a, **k: updates.append(k))
     record = EvaluationRecord(
         time=0.0,
         item="ipad",
@@ -212,8 +216,65 @@ def test_check_status_marks_gone_listings_sold(
     )
     marketplace.engine = FakeEngine([], detail=None)
     assert marketplace.check_status([record]) == 1
-    assert updates[-1]["state"] == "sold"
-    available = EbayItem(**{**ITEM.__dict__, "available": True})
+    assert record.state == "sold" and record.checked == marketplace.store.now()
+    available = EbayItem(**{**ITEM.__dict__, "available": True, "price": 199.0})
     marketplace.engine = FakeEngine([], detail=available)
     assert marketplace.check_status([record]) == 1
-    assert updates[-1]["state"] == "available"
+    assert (record.state, record.price) == ("available", "$199")
+
+
+def test_rules_for_ebays_data(tmp_path: Path) -> None:
+    marketplace, _ = _marketplace(tmp_path)
+    # every section of one application shares eBay's 5,000 calls a day
+    assert marketplace.quota() == Quota(5000, 86400, key="ebay:a")
+    policy = EbayMarketplace.data_policy()
+    assert policy.max_age == MAX_AGE == 6 * 3600 and policy.delete_when_gone
+    assert policy.retention is not None
+    assert EbayMarketplace.display_separately
+    assert not EbayMarketplace.requires_location
+
+
+def test_without_a_postal_code_ebay_searches_the_whole_country(tmp_path: Path) -> None:
+    path = tmp_path / "nationwide.toml"
+    path.write_text(
+        '[marketplace.ebay]\napp_id = "a"\ncert_id = "b"\n'
+        '[item.ipad]\nsearch_phrases = "ipad air"\n' + USER,
+        encoding="utf-8",
+    )
+    config = Config([path])
+    marketplace = EbayMarketplace("ebay")
+    marketplace.configure(cast(EbayMarketplaceConfig, config.marketplace["ebay"]))
+    [page] = marketplace.search_pages(config.item_targets["ipad"]["ebay"])
+    assert isinstance(page, EbaySearchPage)
+    assert page.city == "" and page.city_name == "nationwide"
+    assert page.request.postal_code is None and not page.request.local_pickup
+
+
+def test_different_requests_never_share_a_url(tmp_path: Path) -> None:
+    marketplace, item = _marketplace(tmp_path)
+    [plain] = marketplace.search_pages(item)
+    item.condition = ["new"]
+    [new] = marketplace.search_pages(item)
+    # the website's URL says nothing of conditions: the fragment tells them apart
+    assert plain.url.split("#")[0] == new.url.split("#")[0]
+    assert plain.url != new.url
+
+
+def test_first_and_later_values_follow_the_search_count(tmp_path: Path) -> None:
+    marketplace, item = _marketplace(
+        tmp_path, item='[item.ipad]\nsearch_phrases = "ipad"\ndate_listed = [30, 1]\n'
+    )
+    item.searched_count = 1
+    assert marketplace.search_pages(item)[0].request.listed_within_days == 30
+    item.searched_count = 2
+    assert marketplace.search_pages(item)[0].request.listed_within_days == 1
+
+
+def test_cached_details_older_than_max_age_are_read_again(tmp_path: Path) -> None:
+    marketplace, item = _marketplace(tmp_path)
+    marketplace.engine = FakeEngine([], detail=ITEM)
+    marketplace.get_listing_details(ITEM.url, item, price="$250")
+    marketplace.store.store.clock.advance(MAX_AGE + 1)
+    marketplace.engine = FakeEngine([], detail=EbayItem(**{**ITEM.__dict__, "title": "New"}))
+    details, cached = marketplace.get_listing_details(ITEM.url, item)
+    assert not cached and details.title == "New"

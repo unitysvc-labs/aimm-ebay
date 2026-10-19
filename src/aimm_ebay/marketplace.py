@@ -1,34 +1,43 @@
 """eBay: searched through an eBay search engine (engine.py), without a browser.
 
-The steps every marketplace shares (filters, caches, seller warnings, the AI) are in aimm's
-base class. This class turns an item's options into ``EbaySearch`` requests, and the engine's
-``EbayItem`` results into aimm's listings. The engine is ``BrowseEngine``, which calls eBay's
-Browse API with the user's own application keys.
+aimm's engine runs the search one step at a time (search pages, filters, listing details,
+sellers, the AI) and keeps the data in its store. This class turns an item's options into
+``EbaySearch`` requests, and the engine's ``EbayItem`` results into aimm's listings. The engine
+is ``BrowseEngine``, which calls eBay's Browse API with the application keys of the section
+(``app_id`` and ``cert_id``, or ``EBAY_APP_ID`` and ``EBAY_CERT_ID``): a user's own keys
+locally, the deployment's keys when hosted.
 
 eBay shows a seller's feedback with each listing (score and percent positive) and has no other
 profile, so sellers need no extra call.
+
+What eBay's data may be used for is declared to the engine, which enforces it: the calls an
+application may make (``quota``), how long listings are kept and shown (``data_policy``), and
+that eBay's listings are shown apart from other marketplaces' (``display_separately``).
 """
 
+import hashlib
+import json
 import re
 import time
 from logging import Logger
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-from ai_marketplace_monitor.control import control
-from ai_marketplace_monitor.evaluations import AVAILABLE, SOLD, EvaluationRecord, update_evaluation
+from ai_marketplace_monitor.evaluations import AVAILABLE, SOLD, EvaluationRecord
 from ai_marketplace_monitor.listing import Listing
 from ai_marketplace_monitor.marketplaces.base import (
+    DataPolicy,
     DeliveryMethod,
     ItemConfig,
     Marketplace,
     MarketplaceConfig,
+    Quota,
     SearchPage,
     SortBy,
     resolve_option,
 )
 from ai_marketplace_monitor.seller import Seller
-from ai_marketplace_monitor.utils import CounterItem, KeyboardMonitor, counter, hilight
+from ai_marketplace_monitor.utils import KeyboardMonitor, hilight
 
 from .browse import DOMAIN, BrowseEngine, currency, item_url
 from .config import EbayItemConfig, EbayMarketplaceConfig
@@ -42,8 +51,12 @@ from .engine import (
     EbaySeller,
 )
 
-if TYPE_CHECKING:
-    from playwright.sync_api import Browser, BrowserContext  # type: ignore
+# the calls a day eBay allows an application by default (Browse API)
+DAILY_CALLS = 5000
+# how long aimm keeps eBay listings, sellers and the decisions about them, and how old a
+# listing may be before it is read again
+RETENTION = 30 * 24 * 60 * 60
+MAX_AGE = 6 * 60 * 60
 
 # eBay usernames are not unique across marketplaces: sellers are cached by id, so eBay's get a
 # prefix
@@ -121,20 +134,25 @@ class EbayMarketplace(Marketplace):
     market_type = "ebay"
     config_class = EbayMarketplaceConfig
     item_config_class = EbayItemConfig
-    needs_browser = False
     display_name = "eBay"
-    type_description = "eBay (with your own eBay developer keys)"
+    type_description = "eBay (with eBay developer keys)"
     # the engine paces itself: no extra waits
     search_page_delay = listing_page_delay = profile_page_delay = 0
+    # eBay's listings are never mixed with other marketplaces' in one message
+    display_separately = True
+    # eBay searches the whole country when no postal code is given
+    requires_location = False
+    # one call at a time per instance: BrowseEngine shares a requests.Session, which requests
+    # does not promise to be thread-safe (the daily quota, not concurrency, limits eBay)
+    thread_safe = False
 
     def __init__(
         self: "EbayMarketplace",
         name: str,
-        browser: "Browser | BrowserContext | None" = None,
         keyboard_monitor: KeyboardMonitor | None = None,
         logger: Logger | None = None,
     ) -> None:
-        super().__init__(name, None, keyboard_monitor, logger)
+        super().__init__(name, keyboard_monitor, logger)
         self.engine: EbayEngine | None = None
 
     @classmethod
@@ -166,10 +184,18 @@ class EbayMarketplace(Marketplace):
             'search_city = "10001"\n'
         )
 
-    def configure(
-        self: "EbayMarketplace", config: EbayMarketplaceConfig, translator: Any = None
-    ) -> None:
-        super().configure(config, translator)
+    def quota(self: "EbayMarketplace") -> Quota:
+        """5,000 calls a day, shared by every section that uses the same application."""
+        app_id = getattr(getattr(self, "config", None), "app_id", None) or ""
+        return Quota(DAILY_CALLS, 24 * 60 * 60, key=f"ebay:{app_id}")
+
+    @classmethod
+    def data_policy(cls: type["EbayMarketplace"]) -> DataPolicy:
+        """Listings are read again after six hours, and deleted once they sold or ended."""
+        return DataPolicy(retention=RETENTION, max_age=MAX_AGE, delete_when_gone=True)
+
+    def configure(self: "EbayMarketplace", config: EbayMarketplaceConfig) -> None:
+        super().configure(config)
         proxy = config.monitor_config.get_proxy_options() if config.monitor_config else None
         proxies: dict[str, str] = {}
         if proxy:
@@ -189,6 +215,12 @@ class EbayMarketplace(Marketplace):
             )
         else:
             self.engine = None
+
+    def stop(self: "EbayMarketplace") -> None:
+        session = getattr(self.engine, "session", None)
+        close = getattr(session, "close", None)
+        if callable(close):
+            close()
 
     @property
     def marketplace_id(self: "EbayMarketplace") -> str:
@@ -277,7 +309,13 @@ class EbayMarketplace(Marketplace):
 
     @staticmethod
     def web_search_url(request: EbaySearch) -> str:
-        """The same search on eBay's website, for people to look at."""
+        """The same search on eBay's website, for people to look at.
+
+        The engine also takes the URL as the search's identity: the results of a URL are
+        reused for identical searches of other tenants. Options the website's URL cannot
+        say (conditions, buying options, the postal code) are in its fragment, a short hash
+        of the whole request, so that two different requests never share a URL.
+        """
         params: dict[str, Any] = {"_nkw": request.phrase}
         if request.sort in WEB_SORT:
             params["_sop"] = WEB_SORT[request.sort]
@@ -290,7 +328,10 @@ class EbayMarketplace(Marketplace):
                 {"LH_LPickup": 1, "_stpos": request.postal_code, "_sadis": request.radius or 25}
             )
         domain = DOMAIN.get(request.marketplace_id, "ebay.com")
-        return f"https://www.{domain}/sch/i.html?{urlencode(params)}"
+        identity = hashlib.sha256(
+            json.dumps(request.to_dict(), sort_keys=True).encode("utf-8")
+        ).hexdigest()[:16]
+        return f"https://www.{domain}/sch/i.html?{urlencode(params)}#aimm={identity}"
 
     def read_search_page(self: "EbayMarketplace", search: SearchPage) -> list[Listing]:
         assert isinstance(search, EbaySearchPage)
@@ -337,7 +378,9 @@ class EbayMarketplace(Marketplace):
         price: str | None = None,
         title: str | None = None,
     ) -> tuple[Listing, bool]:
-        details = Listing.from_cache(post_url)
+        # the engine looked in the shared cache already; a page older than the data policy's
+        # max_age is read again
+        details = Listing.from_cache(post_url, self.store, max_age=MAX_AGE)
         if (
             details is not None
             and details.seller_parsed
@@ -348,12 +391,11 @@ class EbayMarketplace(Marketplace):
         item_id = self.listing_id(post_url)
         if not item_id:
             raise ValueError(f"{post_url} is not an eBay listing.")
-        counter.increment(CounterItem.LISTING_QUERY, item_config.name)
         item = self._engine().item(item_id)
         if item is None:
             raise ValueError(f"eBay no longer has listing {post_url}.")
         details = self._listing(item, details=True)
-        details.to_cache(post_url)
+        details.to_cache(post_url, self.store, expire=RETENTION)
         return details, False
 
     def read_seller_profile(
@@ -366,12 +408,13 @@ class EbayMarketplace(Marketplace):
     def check_status(
         self: "EbayMarketplace", records: list[EvaluationRecord], as_of: float | None = None
     ) -> int:
-        """Read each listing: available, or gone (sold or ended); the number read."""
+        """Read each listing: available, or gone (sold or ended); the number read.
+
+        Sets ``state``, ``price`` and ``checked`` on the records; the engine saves them.
+        """
         read = 0
         for record in records:
-            if control.is_paused() or (
-                self.keyboard_monitor is not None and self.keyboard_monitor.is_paused()
-            ):
+            if self.keyboard_monitor is not None and self.keyboard_monitor.is_paused():
                 break
             item_id = self.listing_id(record.url) or record.id
             try:
@@ -387,15 +430,10 @@ class EbayMarketplace(Marketplace):
             if item is not None and item.available is None:
                 continue
             state = AVAILABLE if item is not None and item.available else SOLD
-            now = time.time()
-            update_evaluation(
-                record.marketplace,
-                record.id,
-                record.item,
-                state=state,
-                checked=now,
-                now=now if as_of is None else min(now, as_of),
-            )
+            record.state = state
+            record.checked = self.store.now() if self.store is not None else time.time()
+            if item is not None and item.price is not None:
+                record.price = _price_text(item.price, item.currency)
             read += 1
             if self.logger:
                 self.logger.info(f"""{hilight("[Status]", "info")} {record.title}: {state}""")

@@ -12,7 +12,7 @@ classifiers = [
   "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
 ]
-dependencies = ["ai-marketplace-monitor>=1.0.0,<2", "requests>=2.30.0"]
+dependencies = ["ai-marketplace-monitor>=1.0.0.dev0,<2", "requests>=2.30.0"]
 
 [project.urls]
 Homepage = "https://github.com/unitysvc-labs/aimm-ebay"
@@ -25,11 +25,17 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-asyncio>=1.1.0", "mypy>=1.10", "types-requests"]
 
 [tool.uv.sources]
-# develop against the core in the sibling worktree
-ai-marketplace-monitor = { path = "../aimm-core", editable = true }
+# develop against the core in the sibling checkout
+ai-marketplace-monitor = { path = "../aimm", editable = true }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+
+[tool.mypy]
+warn_unused_configs = true
 
 [tool.ruff]
 target-version = "py310"
