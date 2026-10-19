@@ -5,17 +5,17 @@ description = "eBay for AI Marketplace Monitor"
 readme = "README.md"
 authors = [{ name = "Bo Peng", email = "ben.bob@gmail.com" }]
 requires-python = ">=3.10"
-license = { text = "AGPL-3.0-or-later" }
+license = { text = "Apache-2.0" }
 keywords = ["ai-marketplace-monitor", "aimm", "ebay"]
 classifiers = [
   "Development Status :: 3 - Alpha",
-  "License :: OSI Approved :: GNU Affero General Public License v3",
+  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
 ]
 dependencies = ["ai-marketplace-monitor>=1.0.0,<2", "requests>=2.30.0"]
 
 [project.urls]
-Homepage = "https://github.com/BoPeng/aimm-ebay"
+Homepage = "https://github.com/unitysvc-labs/aimm-ebay"
 
 [project.entry-points."ai_marketplace_monitor.marketplaces"]
 ebay = "aimm_ebay:EbayMarketplace"

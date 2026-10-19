@@ -57,4 +57,4 @@ accept when you create your keys.
 
 ## License
 
-AGPL-3.0-or-later.
+Apache-2.0. AI Marketplace Monitor itself is AGPL-3.0-or-later.
