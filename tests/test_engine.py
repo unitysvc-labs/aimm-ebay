@@ -9,8 +9,7 @@ from ai_marketplace_monitor.engine import Engine, EngineOptions, MemorySource
 from ai_marketplace_monitor.engine.pipeline import check_status
 from ai_marketplace_monitor.evaluations import NOTIFIED, SOLD, iter_evaluations
 from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.store import MemoryStore
-from ai_marketplace_monitor.testing import DemoAI, DemoChannel, install_demo_providers
+from ai_marketplace_monitor.testing import DemoAI, DemoChannel, MemoryStore, install_demo_providers
 
 from aimm_ebay import EbayMarketplace
 from aimm_ebay.testing import FakeBrowseAPI, summary
@@ -26,7 +25,7 @@ FAST: Dict[str, Any] = {
 # channel in place of a real AI service and messenger
 BASE: Dict[str, Any] = {
     "monitor": {
-        "tenant_sections": ["item", "marketplace", "notification"],
+        "tenant_sections": ["item", "marketplace", "notification", "user"],
         "locked_keys": ["marketplace.*.app_id", "marketplace.*.cert_id"],
     },
     "marketplace": {"ebay": {"app_id": "app-1", "cert_id": "cert-1"}},
@@ -34,7 +33,8 @@ BASE: Dict[str, Any] = {
     "notification": {"phone": {"type": "demo", "demo_token": "t"}},
 }
 TENANT = {"item": {"ipad": {"search_phrases": "ipad air", "max_price": 300}}}
-HOST = {"user": {"alice": {"demo_chat": "alice"}}}
+# who the user is: in the tenant's own file
+USER = {"user": {"demo_chat": "alice"}}
 
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def api(monkeypatch: pytest.MonkeyPatch) -> FakeBrowseAPI:
 
 def engine_of(tenant: Dict[str, Any]) -> Engine:
     source = MemorySource(BASE)
-    source.set("alice", tenant, HOST)
+    source.set("alice", {**tenant, **USER})
     return Engine(source, EngineOptions(**FAST), store=MemoryStore())
 
 

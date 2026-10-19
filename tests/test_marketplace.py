@@ -11,15 +11,14 @@ from ai_marketplace_monitor.config import Config
 from ai_marketplace_monitor.evaluations import EvaluationRecord
 from ai_marketplace_monitor.marketplaces import marketplace_class
 from ai_marketplace_monitor.marketplaces.base import Quota
-from ai_marketplace_monitor.store import MemoryStore
-from ai_marketplace_monitor.testing import FakeClock, install_demo_providers
+from ai_marketplace_monitor.testing import FakeClock, MemoryStore, install_demo_providers
 
 from aimm_ebay import EbayEngine, EbayItem, EbayMarketplace, EbaySearch, EbaySeller
 from aimm_ebay.config import EbayMarketplaceConfig
 from aimm_ebay.marketplace import MAX_AGE, EbaySearchPage
 
 # a user who receives the demo channel: every config needs a user
-USER = '[notification.phone]\ntype = "demo"\ndemo_token = "t"\n[user.me]\ndemo_chat = "x"\n'
+USER = '[notification.phone]\ntype = "demo"\ndemo_token = "t"\n[user]\ndemo_chat = "x"\n'
 
 
 @pytest.fixture(autouse=True)
@@ -115,6 +114,10 @@ def test_keys_can_come_from_the_environment(
         ('search_city = "houston"', "not a postal code"),
         ('buying_options = "raffle"', "buying_options"),
         ('marketplace_id = "EBAY_XX"', "marketplace_id"),
+        ('condition = ["broken"]', "condition must be one or more"),
+        ('date_listed = "last year"', "date_listed must be one of"),
+        ('delivery_method = "drone"', "delivery_method must be one of"),
+        ('sort_by = "random"', "sort_by must be one of"),
     ],
 )
 def test_bad_options_are_reported(tmp_path: Path, option: str, match: str) -> None:
@@ -278,3 +281,20 @@ def test_cached_details_older_than_max_age_are_read_again(tmp_path: Path) -> Non
     marketplace.engine = FakeEngine([], detail=EbayItem(**{**ITEM.__dict__, "title": "New"}))
     details, cached = marketplace.get_listing_details(ITEM.url, item)
     assert not cached and details.title == "New"
+
+
+def test_ebay_search_filters_are_checked_and_normalized() -> None:
+    from aimm_ebay.config import EbayItemConfig
+
+    item = EbayItemConfig(
+        name="x",
+        search_phrases=["x"],
+        condition="new",  # type: ignore[arg-type]
+        date_listed="Last 7 days",  # type: ignore[arg-type]
+        delivery_method="shipping",  # type: ignore[arg-type]
+        sort_by="price_ascend",
+    )
+    assert item.condition == ["new"]
+    assert item.date_listed == [7]
+    assert item.delivery_method == ["shipping"]
+    assert item.sort_by == "price_ascend"

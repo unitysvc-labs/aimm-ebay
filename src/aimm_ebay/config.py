@@ -2,14 +2,16 @@
 
 An eBay section has the options every marketplace shares (MarketItemCommonConfig), the keys of
 the user's eBay application (``app_id`` and ``cert_id``, or ``EBAY_APP_ID`` and
-``EBAY_CERT_ID``), the eBay site (``marketplace_id``) and the buying options to search
-(``buying_options``). Its location (``search_city``) is a postal code.
+``EBAY_CERT_ID``), the eBay site (``marketplace_id``), the buying options to search
+(``buying_options``), and eBay's search filters (``condition``, ``date_listed``,
+``delivery_method``, ``sort_by``; see ``options.py``). Its location (``search_city``) is a postal
+code.
 """
 
 import os
 import re
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, List
 
 from ai_marketplace_monitor.marketplaces.base import (
     Fallback,
@@ -21,6 +23,7 @@ from ai_marketplace_monitor.utils import BaseConfig, hilight
 
 from .browse import DOMAIN
 from .engine import BUYING_OPTIONS
+from .options import Condition, DateListed, DeliveryMethod, SortBy
 
 # a postal code: US ZIP codes, UK and Canadian postcodes ("SW1A 1AA", "M5V 3L9"), ...
 POSTAL_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 -]{1,9}")
@@ -46,6 +49,12 @@ class EbayMarketItemCommonConfig(BaseConfig):
 
     # fixed_price, auction and best_offer; eBay searches fixed-price listings by default
     buying_options: list[str] | None = option(Fallback.TRUTHY)
+    # eBay's search filters, in aimm's values (options.py); date_listed and delivery_method
+    # may have a first and a later value: the first search uses the first
+    condition: List[str] | None = option(Fallback.TRUTHY)
+    date_listed: List[int] | None = option(Fallback.TRUTHY)
+    delivery_method: List[str] | None = option(Fallback.TRUTHY)
+    sort_by: str | None = option(Fallback.TRUTHY)
 
     def handle_buying_options(self: "EbayMarketItemCommonConfig") -> None:
         if self.buying_options is None:
@@ -60,6 +69,86 @@ class EbayMarketItemCommonConfig(BaseConfig):
             raise ValueError(
                 f"{hilight(self.name)} buying_options must be one or more of "
                 f"{', '.join(BUYING_OPTIONS)}."
+            )
+
+    def handle_condition(self: "EbayMarketItemCommonConfig") -> None:
+        if self.condition is None:
+            return
+        if isinstance(self.condition, str):
+            self.condition = [self.condition]
+        if not isinstance(self.condition, list) or not all(
+            isinstance(x, str) and x in [cond.value for cond in Condition] for x in self.condition
+        ):
+            raise ValueError(
+                f"Item {hilight(self.name)} condition must be one or more of 'new', 'used_like_new', 'used_good', 'used_fair'."
+            )
+
+    def handle_date_listed(self: "EbayMarketItemCommonConfig") -> None:
+        if self.date_listed is None:
+            return
+        if not isinstance(self.date_listed, list):
+            self.date_listed = [self.date_listed]
+        #
+        new_values: List[int] = []
+        for val in self.date_listed:
+            if isinstance(val, str):
+                if val.isdigit():
+                    new_values.append(int(val))
+                elif val.lower() == "all":
+                    new_values.append(DateListed.ANYTIME.value)
+                elif val.lower() == "last 24 hours":
+                    new_values.append(DateListed.PAST_24_HOURS.value)
+                elif val.lower() == "last 7 days":
+                    new_values.append(DateListed.PAST_WEEK.value)
+                elif val.lower() == "last 30 days":
+                    new_values.append(DateListed.PAST_MONTH.value)
+                else:
+                    raise ValueError(
+                        f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days.: {self.date_listed} provided."""
+                    )
+            elif isinstance(val, (int, float)):
+                if int(val) not in [x.value for x in DateListed]:
+                    raise ValueError(
+                        f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days.: {self.date_listed} provided."""
+                    )
+                new_values.append(int(val))
+            else:
+                raise ValueError(
+                    f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days.: {self.date_listed} provided."""
+                )
+        # new_values should have length 1 or 2
+        if len(new_values) > 2:
+            raise ValueError(
+                f"""Item {hilight(self.name)} date_listed must have one or two values."""
+            )
+        self.date_listed = new_values
+
+    def handle_delivery_method(self: "EbayMarketItemCommonConfig") -> None:
+        if self.delivery_method is None:
+            return
+
+        if isinstance(self.delivery_method, str):
+            self.delivery_method = [self.delivery_method]
+
+        if len(self.delivery_method) > 2:
+            raise ValueError(
+                f"Item {hilight(self.name)} delivery_method must be one or two values of 'local_pick_up' and 'shipping'."
+            )
+
+        if not isinstance(self.delivery_method, list) or not all(
+            val in [x.value for x in DeliveryMethod] for val in self.delivery_method
+        ):
+            raise ValueError(
+                f"Item {hilight(self.name)} delivery_method must be one of 'local_pick_up' and 'shipping'."
+            )
+
+    def handle_sort_by(self: "EbayMarketItemCommonConfig") -> None:
+        if self.sort_by is None:
+            return
+
+        if not isinstance(self.sort_by, str) or self.sort_by not in [x.value for x in SortBy]:
+            raise ValueError(
+                f"Item {hilight(self.name)} sort_by must be one of {', '.join(x.value for x in SortBy)}."
             )
 
 

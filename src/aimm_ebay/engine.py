@@ -49,13 +49,13 @@ class EbaySearch:
     max_price: float | None = None
     # the currency of min_price and max_price; the site's own if None
     currency: str | None = None
-    # aimm's condition values (new, used_like_new, used_good, used_fair); any if empty
+    # condition values (options.py: new, used_like_new, used_good, used_fair); any if empty
     conditions: list[str] = field(default_factory=list)
     # fixed_price, auction, best_offer; eBay's default (fixed price) if empty
     buying_options: list[str] = field(default_factory=list)
     # only listings started in the last this many days
     listed_within_days: int | None = None
-    # aimm's sort_by values (new, price_ascend, ...)
+    # sort_by values (options.py: new, price_ascend, ...)
     sort: str = "new"
     limit: int = 50
 
@@ -99,7 +99,7 @@ class EbayItem:
     # aimm's names: fixed_price, auction, best_offer
     buying_options: list[str] = field(default_factory=list)
     bid_count: int | None = None
-    # aimm's delivery_method values: local_pick_up, shipping or all; '' if unknown
+    # delivery_method values (options.py): local_pick_up, shipping or all; '' if unknown
     delivery: str = ""
     # the description as text; a search gives a short one at most
     description: str = ""
