@@ -78,6 +78,15 @@ The plugin tells aimm's engine how eBay's data may be used, and the engine enfor
 | `delivery_method` | `local_pick_up`, `shipping` or `all`; two values as for `date_listed`. |
 | `sort_by` | `new`, `price_ascend`, `price_descend`, `distance_ascend` or `suggested`. |
 
+## The configure chat
+
+With [aimm-configure](https://github.com/unitysvc-labs/aimm-configure) installed, the chat
+knows eBay's options and how to get the keys, and has a tool:
+
+- `ebay.check_credentials`: gets an application token with the section's keys (or
+  `EBAY_APP_ID` and `EBAY_CERT_ID`) to check that eBay accepts them, and says whether they
+  are production or sandbox keys. It reads nothing else and changes nothing.
+
 ## Using eBay's data
 
 Your use of eBay's API is governed by the

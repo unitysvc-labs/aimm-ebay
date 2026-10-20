@@ -19,6 +19,7 @@ import hashlib
 import json
 import re
 import time
+from collections.abc import Mapping
 from logging import Logger
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -37,6 +38,7 @@ from ai_marketplace_monitor.marketplaces.base import (
 from ai_marketplace_monitor.seller import Seller
 from ai_marketplace_monitor.utils import hilight
 
+from . import guidance
 from .browse import DOMAIN, BrowseEngine, currency, item_url
 from .config import EbayItemConfig, EbayMarketplaceConfig
 from .engine import (
@@ -181,6 +183,20 @@ class EbayMarketplace(Marketplace):
             "# the postal code to search around\n"
             'search_city = "10001"\n'
         )
+
+    # --- guidance for the configure chat (guidance.py) -------------------------------------
+    @classmethod
+    def option_help(cls: type["EbayMarketplace"]) -> Mapping[str, Any]:
+        return dict(guidance.OPTION_HELP)
+
+    @classmethod
+    def playbook(cls: type["EbayMarketplace"], name: str) -> str:
+        return guidance.playbook(name)
+
+    @classmethod
+    def configure_tools(cls: type["EbayMarketplace"], provider: str) -> list[dict[str, Any]]:
+        """``ebay.check_credentials``: whether eBay accepts the section's keys."""
+        return guidance.configure_tools(provider)
 
     def quota(self: "EbayMarketplace") -> Quota:
         """5,000 calls a day, shared by every section that uses the same application."""
