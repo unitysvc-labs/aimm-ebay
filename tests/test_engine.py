@@ -92,10 +92,16 @@ async def test_a_tenant_searches_ebay_through_the_engine(api: FakeBrowseAPI) -> 
 
 
 async def test_a_tenant_cannot_set_the_deployments_ebay_keys(api: FakeBrowseAPI) -> None:
+    # the Cert ID is a secret: never in a tenant's file
     engine = engine_of({**TENANT, "marketplace": {"ebay": {"cert_id": "mine"}}})
     engine.open()
     assert "alice" not in engine.tenants
-    assert "marketplace.ebay.cert_id, which the base config locks" in engine.errors["alice"][1]
+    assert "marketplace.ebay.cert_id, a secret" in engine.errors["alice"][1]
+    engine.close()
+    # the App ID is not, but the deployment locks it
+    engine = engine_of({**TENANT, "marketplace": {"ebay": {"app_id": "mine"}}})
+    engine.open()
+    assert "marketplace.ebay.app_id, which the base config locks" in engine.errors["alice"][1]
     engine.close()
 
 
