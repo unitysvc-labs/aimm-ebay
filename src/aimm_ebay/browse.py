@@ -344,7 +344,9 @@ class BrowseEngine(EbayEngine):
             )
             body = self._json(response)
             if response.status_code != 200 or not body.get("access_token"):
-                detail = body.get("error_description") or body.get("error") or ""
+                detail = self._redact(
+                    str(body.get("error_description") or body.get("error") or "")
+                )
                 raise EbayAuthError(
                     f"eBay refused the application keys (HTTP {response.status_code}"
                     + (f": {detail}" if detail else "")
@@ -404,12 +406,17 @@ class BrowseEngine(EbayEngine):
         error.error_ids = [e.get("errorId") for e in errors]  # type: ignore[attr-defined]
         raise error
 
-    @staticmethod
-    def _message(errors: list[dict[str, Any]]) -> str:
-        return (
-            "; ".join(str(e.get("longMessage") or e.get("message") or e) for e in errors)
-            or "no details"
-        )
+    def _message(self: "BrowseEngine", errors: list[dict[str, Any]]) -> str:
+        message = "; ".join(str(e.get("longMessage") or e.get("message") or e) for e in errors)
+        return self._redact(message) or "no details"
+
+    def _redact(self: "BrowseEngine", text: str) -> str:
+        """Remove the keys from eBay's words: errors are logged and shown to aimm's users."""
+        for value, name in ((self.app_id, "<App ID>"), (self.cert_id, "<Cert ID>")):
+            # eBay's IDs are long; replacing a few characters would garble the message
+            if len(value) >= 8:
+                text = text.replace(value, name)
+        return text
 
     # --- the engine contract ----------------------------------------------------------------
     def search(self: "BrowseEngine", search: EbaySearch) -> list[EbayItem]:
