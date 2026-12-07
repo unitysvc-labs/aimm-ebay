@@ -1,6 +1,6 @@
 [project]
 name = "aimm-ebay"
-version = "0.1.0"
+version = "0.1.1"
 description = "eBay for AI Marketplace Monitor"
 readme = "README.md"
 authors = [{ name = "Bo Peng", email = "ben.bob@gmail.com" }]

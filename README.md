@@ -50,6 +50,10 @@ locked_keys = ["marketplace.*.app_id", "marketplace.*.cert_id"]
 Users may still refine the section, e.g. with their own `search_city`. Identical searches of
 several users are made once, and every section that uses the same keys shares one daily quota.
 
+To stretch that quota, set `AIMM_EBAY_MIN_SEARCH_INTERVAL` (e.g. `10m`) in aimm's environment.
+The same search then reaches eBay at most once in that time, however often a config file asks;
+in between, aimm gets the results of the last search.
+
 ## What aimm does with eBay's data
 
 The plugin tells aimm's engine how eBay's data may be used, and the engine enforces it:
