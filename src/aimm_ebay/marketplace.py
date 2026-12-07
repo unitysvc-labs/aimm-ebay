@@ -38,7 +38,7 @@ from aimm_core.marketplaces.base import (
 from aimm_core.seller import Seller
 from aimm_core.utils import hilight
 
-from . import guidance
+from . import guidance, interval
 from .browse import DOMAIN, BrowseEngine, currency, item_url
 from .config import EbayItemConfig, EbayMarketplaceConfig
 from .engine import (
@@ -50,7 +50,6 @@ from .engine import (
     EbaySearch,
     EbaySeller,
 )
-from .interval import at_most_once_per_interval
 from .options import DeliveryMethod, SortBy
 
 # the calls a day eBay allows an application by default (Browse API)
@@ -188,7 +187,7 @@ class EbayMarketplace(Marketplace):
     # --- guidance for the configure chat (guidance.py) -------------------------------------
     @classmethod
     def option_help(cls: type["EbayMarketplace"]) -> Mapping[str, Any]:
-        return dict(guidance.OPTION_HELP)
+        return {**guidance.OPTION_HELP, **interval.option_help()}
 
     @classmethod
     def playbook(cls: type["EbayMarketplace"], name: str) -> str:
@@ -350,18 +349,13 @@ class EbayMarketplace(Marketplace):
 
     def read_search_page(self: "EbayMarketplace", search: SearchPage) -> list[Listing]:
         assert isinstance(search, EbaySearchPage)
-
-        def read() -> list[Listing]:
-            try:
-                items = self._engine().search(search.request)
-            except EbayRateLimitError as e:
-                if self.logger:
-                    self.logger.warning(f"{hilight('[Search]', 'fail')} {e}")
-                return []
-            return [self._listing(item) for item in items]
-
-        # the URL is the search's identity (web_search_url)
-        return at_most_once_per_interval(self.store, (search.url,), read, self.logger)
+        try:
+            items = self._engine().search(search.request)
+        except EbayRateLimitError as e:
+            if self.logger:
+                self.logger.warning(f"{hilight('[Search]', 'fail')} {e}")
+            return []
+        return [self._listing(item) for item in items]
 
     def _listing(self: "EbayMarketplace", item: EbayItem, details: bool = False) -> Listing:
         seller_id, info = seller_info(item.seller)

@@ -1,65 +1,128 @@
-"""A host can set a floor on how often a search reaches eBay (AIMM_EBAY_MIN_SEARCH_INTERVAL)."""
+"""A host can set the shortest interval of scheduled eBay searches (AIMM_EBAY_MIN_SEARCH_INTERVAL)."""
 
 from pathlib import Path
 
 import pytest
-from test_marketplace import ITEM, FakeEngine, _isolated, _marketplace  # noqa: F401
+from aimm_core.config import Config
+from test_marketplace import USER, _isolated  # noqa: F401
 
 VARIABLE = "AIMM_EBAY_MIN_SEARCH_INTERVAL"
 
 
-def _searching(tmp_path: Path) -> tuple:
-    marketplace, item = _marketplace(tmp_path)
-    engine = marketplace.engine = FakeEngine([ITEM])
-    [page] = marketplace.search_pages(item)
-    return marketplace, engine, page
+def load(tmp_path: Path, market: str = "", item: str = ""):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        f'[marketplace.ebay]\napp_id = "a"\ncert_id = "b"\n{market}\n[item.bike]\nsearch_phrases = "bike"\n{item}\n{USER}',
+        encoding="utf-8",
+    )
+    return Config([path])
 
 
-def test_every_search_reaches_ebay_without_a_floor(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("value", [None, "", "0"])
+def test_there_is_no_minimum_unless_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
 ) -> None:
-    monkeypatch.delenv(VARIABLE, raising=False)
-    marketplace, engine, page = _searching(tmp_path)
-    marketplace.read_search_page(page)
-    marketplace.read_search_page(page)
-    assert len(engine.searches) == 2
+    if value is None:
+        monkeypatch.delenv(VARIABLE, raising=False)
+    else:
+        monkeypatch.setenv(VARIABLE, value)
+    load(tmp_path, item='search_interval = "1m"')
+    load(tmp_path, market='start_at = "*:*:00"')
 
 
-def test_a_search_within_the_floor_gets_the_last_results(
+@pytest.mark.parametrize("where", ["market", "item"])
+def test_a_shorter_search_interval_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    monkeypatch.setenv(VARIABLE, "10m")
+    with pytest.raises(
+        ValueError, match=f"search_interval must be at least 10 minutes.*{VARIABLE}"
+    ):
+        load(tmp_path, **{where: 'search_interval = "5m"'})
+
+
+def test_the_minimum_and_longer_are_accepted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(VARIABLE, "10m")
-    marketplace, engine, page = _searching(tmp_path)
-    first = marketplace.read_search_page(page)
-    clock = marketplace.store.store.clock
-    clock.advance(9 * 60)
-    assert marketplace.read_search_page(page) == first
-    assert len(engine.searches) == 1
-    clock.advance(2 * 60)
-    marketplace.read_search_page(page)
-    assert len(engine.searches) == 2
+    load(tmp_path, item='search_interval = "10m"')
+    config = load(tmp_path, market='search_interval = "2h"')
+    assert config.marketplace["ebay"].search_interval == 7200
 
 
-def test_a_failed_search_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(VARIABLE, "600")
-    marketplace, engine, page = _searching(tmp_path)
-
-    def fail(search: object) -> list:
-        engine.searches.append(search)
-        raise OSError("no network")
-
-    engine.search = fail
-    with pytest.raises(OSError):
-        marketplace.read_search_page(page)
-    assert marketplace.read_search_page(page) == []
-    assert len(engine.searches) == 1
+@pytest.mark.parametrize(
+    "start_at", ['"*:*:00"', '"*:*:30"', '["10:00", "10:05"]', '["23:58", "00:01"]']
+)
+def test_start_at_times_closer_than_the_minimum_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start_at: str
+) -> None:
+    monkeypatch.setenv(VARIABLE, "10m")
+    with pytest.raises(ValueError, match=f"start_at.*at least 10 minutes apart.*{VARIABLE}"):
+        load(tmp_path, item=f"start_at = {start_at}")
 
 
-def test_a_floor_that_is_not_a_time_is_refused(
+@pytest.mark.parametrize("start_at", ['"10:00"', '"*:00"', '["09:00", "18:30"]'])
+def test_start_at_times_far_enough_apart_are_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start_at: str
+) -> None:
+    monkeypatch.setenv(VARIABLE, "10m")
+    load(tmp_path, item=f"start_at = {start_at}")
+
+
+def test_a_minimum_above_the_default_interval_becomes_the_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(VARIABLE, "2h")
+    config = load(tmp_path)
+    assert config.marketplace["ebay"].search_interval == 7200
+    assert config.item["bike"].search_interval is None
+
+
+def test_a_minimum_that_is_not_a_time_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(VARIABLE, "often")
-    marketplace, engine, page = _searching(tmp_path)
     with pytest.raises(ValueError, match=VARIABLE):
-        marketplace.read_search_page(page)
-    assert engine.searches == []
+        load(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "values, message",
+    [
+        ({"search_interval": "5m"}, "search_interval must be at least 10 minutes"),
+        ({"start_at": ["*:*:00"]}, "start_at times must be at least 10 minutes apart"),
+    ],
+)
+def test_the_configure_chat_cannot_set_a_shorter_interval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, values: dict, message: str
+) -> None:
+    configure = pytest.importorskip("aimm_configure")
+    monkeypatch.setenv(VARIABLE, "10m")
+    text = f'[marketplace.ebay]\napp_id = "a"\ncert_id = "b"\n\n[item.bike]\nsearch_phrases = "bike"\n\n{USER}'
+    path = tmp_path / "config.toml"
+    path.write_text(text, encoding="utf-8")
+    tools = configure.ConfigTools(path)
+    result = tools.update_section("item.bike", values)
+    assert message in str(result)
+    assert VARIABLE in str(result)
+    assert tools.unsaved() is None
+    assert path.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("kind", ["item", "marketplace"])
+def test_the_configure_chat_is_told_the_minimum(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    configure = pytest.importorskip("aimm_configure")
+    path = tmp_path / "config.toml"
+    path.write_text(f'[marketplace.ebay]\napp_id = "a"\ncert_id = "b"\n\n{USER}', encoding="utf-8")
+
+    def help_texts() -> dict:
+        fields = configure.ConfigTools(path).guide(kind)["options"]
+        return {x["name"]: x.get("help", "") for x in fields}
+
+    monkeypatch.delenv(VARIABLE, raising=False)
+    assert VARIABLE not in str(help_texts())
+    monkeypatch.setenv(VARIABLE, "10m")
+    for option in ("search_interval", "start_at"):
+        assert "eBay: at least 10 minutes" in help_texts()[option]
