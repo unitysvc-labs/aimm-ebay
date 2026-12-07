@@ -1,6 +1,6 @@
 # aimm-ebay
 
-eBay for [AI Marketplace Monitor](https://github.com/BoPeng/ai-marketplace-monitor) (aimm).
+eBay for [AI Marketplace Monitor](https://github.com/BoPeng/aimm-core) (aimm).
 
 aimm searches eBay for the items you describe, has an AI rate the listings it finds, and
 tells you about the good ones. This plugin adds eBay to aimm; it needs no browser.
@@ -80,7 +80,7 @@ The plugin tells aimm's engine how eBay's data may be used, and the engine enfor
 
 ## The configure chat
 
-With [aimm-configure](https://github.com/unitysvc-labs/aimm-configure) installed, the chat
+With [aimm-configure](https://github.com/BoPeng/aimm-configure) installed, the chat
 knows eBay's options and how to get the keys, and has a tool:
 
 - `ebay.check_credentials`: gets an application token with the section's keys (or

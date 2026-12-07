@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from ai_marketplace_monitor.config import Config
-from ai_marketplace_monitor.evaluations import EvaluationRecord
-from ai_marketplace_monitor.marketplaces import marketplace_class
-from ai_marketplace_monitor.marketplaces.base import Quota
-from ai_marketplace_monitor.testing import FakeClock, MemoryStore, install_demo_providers
+from aimm_core.config import Config
+from aimm_core.evaluations import EvaluationRecord
+from aimm_core.marketplaces import marketplace_class
+from aimm_core.marketplaces.base import Quota
+from aimm_core.testing import FakeClock, MemoryStore, install_demo_providers
 
 from aimm_ebay import EbayEngine, EbayItem, EbayMarketplace, EbaySearch, EbaySeller
 from aimm_ebay.config import EbayMarketplaceConfig
