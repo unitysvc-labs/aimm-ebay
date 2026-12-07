@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any, Dict
 
 import pytest
-from ai_marketplace_monitor.engine import Engine, EngineOptions, MemorySource
-from ai_marketplace_monitor.engine.pipeline import check_status
-from ai_marketplace_monitor.evaluations import NOTIFIED, SOLD, iter_evaluations
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.testing import DemoAI, DemoChannel, MemoryStore, install_demo_providers
+from aimm_core.engine import Engine, EngineOptions, MemorySource
+from aimm_core.engine.pipeline import check_status
+from aimm_core.evaluations import NOTIFIED, SOLD, iter_evaluations
+from aimm_core.listing import Listing
+from aimm_core.testing import DemoAI, DemoChannel, MemoryStore, install_demo_providers
 
 from aimm_ebay import EbayMarketplace
 from aimm_ebay.testing import FakeBrowseAPI, summary

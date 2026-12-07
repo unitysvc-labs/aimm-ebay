@@ -15,7 +15,7 @@ from aimm_ebay import EbayAuthError, EbayMarketplace, guidance
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("AIMM_HOME", str(tmp_path / ".ai-marketplace-monitor"))
+    monkeypatch.setenv("AIMM_HOME", str(tmp_path / ".aimm"))
     monkeypatch.delenv("EBAY_APP_ID", raising=False)
     monkeypatch.delenv("EBAY_CERT_ID", raising=False)
 

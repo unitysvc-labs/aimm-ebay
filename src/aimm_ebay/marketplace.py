@@ -24,9 +24,9 @@ from logging import Logger
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-from ai_marketplace_monitor.evaluations import AVAILABLE, SOLD, EvaluationRecord
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.evaluations import AVAILABLE, SOLD, EvaluationRecord
+from aimm_core.listing import Listing
+from aimm_core.marketplaces.base import (
     DataPolicy,
     ItemConfig,
     Marketplace,
@@ -35,8 +35,8 @@ from ai_marketplace_monitor.marketplaces.base import (
     SearchPage,
     resolve_option,
 )
-from ai_marketplace_monitor.seller import Seller
-from ai_marketplace_monitor.utils import hilight
+from aimm_core.seller import Seller
+from aimm_core.utils import hilight
 
 from . import guidance
 from .browse import DOMAIN, BrowseEngine, currency, item_url

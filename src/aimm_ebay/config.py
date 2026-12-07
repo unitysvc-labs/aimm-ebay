@@ -13,13 +13,13 @@ import re
 from dataclasses import dataclass, field
 from typing import ClassVar, List
 
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.marketplaces.base import (
     Fallback,
     ItemConfig,
     MarketplaceConfig,
     option,
 )
-from ai_marketplace_monitor.utils import BaseConfig, hilight
+from aimm_core.utils import BaseConfig, hilight
 
 from .browse import DOMAIN
 from .engine import BUYING_OPTIONS
