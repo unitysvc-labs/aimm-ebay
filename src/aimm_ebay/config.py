@@ -10,7 +10,7 @@ code.
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar, List
 
 from ai_marketplace_monitor.marketplaces.base import (
@@ -38,7 +38,7 @@ class EbayLocation:
     def check_search_city(self: "EbayLocation", city: str) -> None:
         if not POSTAL_CODE.fullmatch(city) or not any(c.isdigit() for c in city):
             raise ValueError(
-                f"{hilight(self.name)} search_city '{city}' is not a postal code. eBay "
+                f"{hilight(self.name)} search_city is not a postal code. eBay "
                 'searches around a postal code, e.g. search_city = "77002".'
             )
 
@@ -104,17 +104,17 @@ class EbayMarketItemCommonConfig(BaseConfig):
                     new_values.append(DateListed.PAST_MONTH.value)
                 else:
                     raise ValueError(
-                        f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days.: {self.date_listed} provided."""
+                        f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days."""
                     )
             elif isinstance(val, (int, float)):
                 if int(val) not in [x.value for x in DateListed]:
                     raise ValueError(
-                        f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days.: {self.date_listed} provided."""
+                        f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days."""
                     )
                 new_values.append(int(val))
             else:
                 raise ValueError(
-                    f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days.: {self.date_listed} provided."""
+                    f"""Item {hilight(self.name)} date_listed must be one of 1, 7, and 30, or All, Last 24 hours, Last 7 days, Last 30 days."""
                 )
         # new_values should have length 1 or 2
         if len(new_values) > 2:
@@ -154,9 +154,10 @@ class EbayMarketItemCommonConfig(BaseConfig):
 
 @dataclass
 class EbayMarketplaceConfig(EbayLocation, MarketplaceConfig, EbayMarketItemCommonConfig):
-    # the App ID (client ID) and Cert ID (client secret) of a production keyset
-    app_id: str | None = None
-    cert_id: str | None = None
+    # the App ID (client ID) and Cert ID (client secret) of a production keyset; left out of
+    # the repr, which logs and tracebacks may show
+    app_id: str | None = field(default=None, repr=False)
+    cert_id: str | None = field(default=None, repr=False)
     # the eBay site: EBAY_US, EBAY_GB, EBAY_DE, ...
     marketplace_id: str | None = None
 
