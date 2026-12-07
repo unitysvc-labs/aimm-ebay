@@ -80,7 +80,7 @@ The plugin tells aimm's engine how eBay's data may be used, and the engine enfor
 
 ## The configure chat
 
-With [aimm-configure](https://github.com/unitysvc-labs/aimm-configure) installed, the chat
+With [aimm-configure](https://github.com/BoPeng/aimm-configure) installed, the chat
 knows eBay's options and how to get the keys, and has a tool:
 
 - `ebay.check_credentials`: gets an application token with the section's keys (or
