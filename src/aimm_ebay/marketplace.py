@@ -38,7 +38,7 @@ from aimm_core.marketplaces.base import (
 from aimm_core.seller import Seller
 from aimm_core.utils import hilight
 
-from . import guidance
+from . import guidance, interval
 from .browse import DOMAIN, BrowseEngine, currency, item_url
 from .config import EbayItemConfig, EbayMarketplaceConfig
 from .engine import (
@@ -187,7 +187,7 @@ class EbayMarketplace(Marketplace):
     # --- guidance for the configure chat (guidance.py) -------------------------------------
     @classmethod
     def option_help(cls: type["EbayMarketplace"]) -> Mapping[str, Any]:
-        return dict(guidance.OPTION_HELP)
+        return {**guidance.OPTION_HELP, **interval.option_help()}
 
     @classmethod
     def playbook(cls: type["EbayMarketplace"], name: str) -> str:

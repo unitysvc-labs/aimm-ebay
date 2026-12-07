@@ -23,6 +23,7 @@ from aimm_core.utils import BaseConfig, hilight
 
 from .browse import DOMAIN
 from .engine import BUYING_OPTIONS
+from .interval import MinSearchInterval
 from .options import Condition, DateListed, DeliveryMethod, SortBy
 
 # a postal code: US ZIP codes, UK and Canadian postcodes ("SW1A 1AA", "M5V 3L9"), ...
@@ -153,7 +154,9 @@ class EbayMarketItemCommonConfig(BaseConfig):
 
 
 @dataclass
-class EbayMarketplaceConfig(EbayLocation, MarketplaceConfig, EbayMarketItemCommonConfig):
+class EbayMarketplaceConfig(
+    EbayLocation, MinSearchInterval, MarketplaceConfig, EbayMarketItemCommonConfig
+):
     # the App ID (client ID) and Cert ID (client secret) of a production keyset; left out of
     # the repr, which logs and tracebacks may show
     app_id: str | None = field(default=None, repr=False)
@@ -185,5 +188,5 @@ class EbayMarketplaceConfig(EbayLocation, MarketplaceConfig, EbayMarketItemCommo
 
 
 @dataclass
-class EbayItemConfig(EbayLocation, ItemConfig, EbayMarketItemCommonConfig):
+class EbayItemConfig(EbayLocation, MinSearchInterval, ItemConfig, EbayMarketItemCommonConfig):
     pass
