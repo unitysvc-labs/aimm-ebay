@@ -13,4 +13,4 @@ pip install aimm-ebay
 
 ## What it provides
 
-- [Marketplace](marketplaces.md): how to set it up and its options
+- [Marketplace](marketplaces.md): search eBay: setting up your eBay developer keys, options, hosted use, and how eBay's data is used
